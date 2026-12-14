@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Squishy Town – opening check</title>
+<style>
+body{font:15px/1.45 -apple-system,system-ui,sans-serif;margin:0;padding:16px;background:#FFF6FA;color:#2B2238}
+h1{font-size:20px;margin:0 0 4px}p.s{margin:0 0 14px;color:#6B5E7A}
+.card{background:#fff;border-radius:14px;padding:12px 14px;margin:0 0 12px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.card h2{font-size:15px;margin:0 0 6px}
+table{border-collapse:collapse;width:100%}td{padding:3px 4px;vertical-align:top;border-bottom:1px solid #F1E8EF;word-break:break-word}td:first-child{color:#6B5E7A;width:42%}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:10px 14px;margin:4px 6px 4px 0;background:#2B2238;color:#fff}
+button.l{background:#EDE6F5;color:#2B2238}
+.ok{color:#1F7A49;font-weight:700}.bad{color:#B5283C;font-weight:700}
+pre{white-space:pre-wrap;font-size:12px;background:#F7F3F9;padding:8px;border-radius:10px;max-height:260px;overflow:auto}
+</style></head><body>
+<h1>Squishy Town – opening check</h1>
+<p class="s">For grown-ups. This page only reads and tests. It does not delete drawings, stars or settings.</p>
+<div class="card"><h2>This device</h2><table id="dev"></table></div>
+<div class="card"><h2>Network test</h2><p class="s" style="margin:0 0 6px">Run it once on Wi-Fi and once on mobile data, then copy the report.</p>
+<button id="run">Run network test</button><table id="net"></table></div>
+<div class="card"><h2>Saved app (service worker and caches)</h2><table id="sw"></table></div>
+<div class="card"><h2>Last openings of the app</h2><pre id="log">…</pre></div>
+<button id="copy">Copy report</button><button class="l" id="open">Open Squishy Town</button>
+<script>
+var LIVE='st-fdf31889',R={};
+function row(t,k,v,c){var tr=document.createElement('tr');tr.innerHTML='<td>'+k+'</td><td'+(c?' class="'+c+'"':'')+'>'+v+'</td>';document.getElementById(t).appendChild(tr);R[t+': '+k]=String(v).replace(/<[^>]+>/g,'')}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+(function(){var c=navigator.connection||{};
+  row('dev','Time',new Date().toLocaleString());row('dev','Online (browser says)',navigator.onLine?'yes':'no',navigator.onLine?'ok':'bad');
+  row('dev','Connection',(c.type||'?')+' / '+(c.effectiveType||'?'));row('dev','Opened as',(navigator.standalone||matchMedia('(display-mode: standalone)').matches)?'home-screen app':'browser tab');
+  row('dev','Browser',esc(navigator.userAgent));row('dev','Version on the server',LIVE);
+  var n=0;try{for(var i=0;i<localStorage.length;i++)if(/^st/.test(localStorage.key(i)))n++}catch(e){n='not readable'}row('dev','Saved Squishy Town items',n)})();
+async function sw(){
+  if(!('serviceWorker' in navigator)){row('sw','Service worker','not supported','bad');return}
+  var r=await navigator.serviceWorker.getRegistration('./');
+  row('sw','Registered',r?'yes':'no',r?'ok':'bad');
+  if(r){row('sw','Active',r.active?r.active.state:'none');row('sw','Waiting update',r.waiting?'yes':'no');row('sw','Installing',r.installing?'yes':'no')}
+  try{var ks=await caches.keys();row('sw','Caches',ks.join(', ')||'none');
+    for(var k of ks){if(k==='st-diag')continue;var c=await caches.open(k),n=(await c.keys()).length;row('sw','Files in '+k,n+(k===LIVE?' (this version)':' (older version)'),k===LIVE?'ok':'')}
+    var d=await caches.open('st-diag'),l=await d.match('log');var L=l?await l.json():[];
+    document.getElementById('log').textContent=L.length?L.slice().reverse().map(function(x){return x.t.replace('T',' ').slice(0,19)+'  '+x.ev+(x.ms!=null?'  '+x.ms+' ms':'')+(x.status?'  HTTP '+x.status:'')+(x.err?'  '+x.err:'')+'  ['+x.v+']'}).join('\n'):'No openings recorded yet (they are recorded from this version on).';
+    R.log=document.getElementById('log').textContent}catch(e){row('sw','Caches','not readable: '+esc(e),'bad')}}
+sw();
+async function probe(name,url){var t0=performance.now(),ac=new AbortController(),tm=setTimeout(function(){ac.abort()},15000);
+  try{var res=await fetch(url,{cache:'no-store',signal:ac.signal,redirect:'manual'});clearTimeout(tm);var ms=Math.round(performance.now()-t0);
+    var ok=res.ok||res.type==='opaqueredirect';row('net',name,(res.type==='opaqueredirect'?'redirect':'HTTP '+res.status)+' in '+ms+' ms',ok&&ms<4000?'ok':'bad')}
+  catch(e){clearTimeout(tm);var ms2=Math.round(performance.now()-t0);row('net',name,(e.name==='AbortError'?'no answer after 15 s':'failed: '+esc(e.message))+' ('+ms2+' ms)','bad')}}
+document.getElementById('run').onclick=async function(){document.getElementById('net').innerHTML='';this.disabled=true;
+  row('net','Started',new Date().toLocaleTimeString());
+  await probe('App page (index.html)','index.html?check='+Date.now());
+  await probe('Home address (/)','./?check='+Date.now());
+  await probe('Service worker file','sw.js?check='+Date.now());
+  await probe('A picture','img/icon-192.png?check='+Date.now());
+  await probe('A page image','pages/p05.png?check='+Date.now());
+  this.disabled=false};
+document.getElementById('copy').onclick=function(){var t=Object.keys(R).map(function(k){return k==='log'?'\nLast openings:\n'+R[k]:k+': '+R[k]}).join('\n');
+  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){alert('Report copied.')},function(){prompt('Copy this report:',t)})};
+document.getElementById('open').onclick=function(){location.href='./'};
+</script></body></html>
